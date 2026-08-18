@@ -1,69 +1,89 @@
-import Image from "next/image";
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import TodoForm from "@/components/TodoForm";
+import TodoList from "@/components/TodoList";
+import FilterBar from "@/components/FilterBar";
+import { loadTodos, saveTodos } from "@/lib/storage";
+import { filterTodos, sortTodos } from "@/lib/todoQuery";
+import type { FilterStatus, SortKey, Todo } from "@/types/todo";
 
 export default function Home() {
+  const [todos, setTodos] = useState<Todo[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [filter, setFilter] = useState<FilterStatus>("all");
+  const [sortKey, setSortKey] = useState<SortKey>("createdAt");
+
+  // 首次挂载时从 localStorage 读取数据。
+  // 这里必须用 useEffect 而不是惰性 useState 初始值：服务端渲染时没有 localStorage，
+  // 若在渲染期间直接读取会导致首屏与客户端 hydration 结果不一致（数据只存在本地浏览器）。
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setTodos(loadTodos());
+    setLoaded(true);
+  }, []);
+
+  // 数据变化时写回 localStorage（等首次加载完成后再写，避免覆盖）
+  useEffect(() => {
+    if (loaded) {
+      saveTodos(todos);
+    }
+  }, [todos, loaded]);
+
+  function handleAdd(todo: Todo) {
+    setTodos((prev) => [todo, ...prev]);
+  }
+
+  function handleToggle(id: string) {
+    setTodos((prev) =>
+      prev.map((todo) => (todo.id === id ? { ...todo, completed: !todo.completed } : todo)),
+    );
+  }
+
+  function handleDelete(id: string) {
+    setTodos((prev) => prev.filter((todo) => todo.id !== id));
+  }
+
+  function handleEdit(id: string, newTitle: string) {
+    setTodos((prev) => prev.map((todo) => (todo.id === id ? { ...todo, title: newTitle } : todo)));
+  }
+
+  const visibleTodos = useMemo(
+    () => sortTodos(filterTodos(todos, filter), sortKey),
+    [todos, filter, sortKey],
+  );
+
+  const completedCount = todos.filter((todo) => todo.completed).length;
+  const progress = todos.length === 0 ? 0 : Math.round((completedCount / todos.length) * 100);
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-5 px-4 py-12 sm:py-16">
+      <header className="flex flex-col gap-3">
+        <div className="flex items-center gap-3">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} className="h-8 w-8 text-zinc-900 dark:text-zinc-50">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+          <h1 className="text-3xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50">やることリスト</h1>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
+        <p className="text-sm text-zinc-500 dark:text-zinc-400">
+          {todos.length === 0 ? "なにもないよ。追加してみる？👀" : `${completedCount} / ${todos.length} 件完了`}
+        </p>
+        {todos.length > 0 && (
+          <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
+            <div
+              className="h-full rounded-full bg-zinc-900 transition-all duration-300 dark:bg-zinc-100"
+              style={{ width: `${progress}%` }}
             />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
+          </div>
+        )}
+        <p className="text-sm text-zinc-500 dark:text-zinc-400">さて、今日は何しよっかな🤔</p>
+      </header>
+
+      <TodoForm onAdd={handleAdd} />
+
+      <FilterBar filter={filter} onFilterChange={setFilter} sortKey={sortKey} onSortChange={setSortKey} />
+
+      <TodoList todos={visibleTodos} onToggle={handleToggle} onDelete={handleDelete} onEdit={handleEdit} />
     </div>
   );
 }
