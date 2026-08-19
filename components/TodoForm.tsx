@@ -2,10 +2,11 @@
 
 import { useState, type FormEvent } from "react";
 import FormField from "@/components/FormField";
-import type { Todo, TodoCategory, TodoPriority } from "@/types/todo";
+import type { NewTodoInput } from "@/lib/api";
+import type { TodoCategory, TodoPriority } from "@/types/todo";
 
 interface TodoFormProps {
-  onAdd: (todo: Todo) => void;
+  onAdd: (todo: NewTodoInput) => void;
 }
 
 const CATEGORIES: TodoCategory[] = ["仕事", "プライベート", "勉強", "その他"];
@@ -30,13 +31,10 @@ export default function TodoForm({ onAdd }: TodoFormProps) {
     if (!trimmed) return;
 
     onAdd({
-      id: crypto.randomUUID(),
       title: trimmed,
-      completed: false,
       category,
       priority,
       dueDate: dueDate || null,
-      createdAt: new Date().toISOString(),
     });
 
     setTitle("");

@@ -4,48 +4,61 @@ import { useEffect, useMemo, useState } from "react";
 import TodoForm from "@/components/TodoForm";
 import TodoList from "@/components/TodoList";
 import FilterBar from "@/components/FilterBar";
-import { loadTodos, saveTodos } from "@/lib/storage";
+import { createTodo, deleteTodoRequest, fetchTodos, patchTodo, type NewTodoInput } from "@/lib/api";
 import { filterTodos, sortTodos } from "@/lib/todoQuery";
 import type { FilterStatus, SortKey, Todo } from "@/types/todo";
 
 export default function Home() {
   const [todos, setTodos] = useState<Todo[]>([]);
   const [loaded, setLoaded] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<FilterStatus>("all");
   const [sortKey, setSortKey] = useState<SortKey>("createdAt");
 
-  // 首次挂载时从 localStorage 读取数据。
-  // 这里必须用 useEffect 而不是惰性 useState 初始值：服务端渲染时没有 localStorage，
-  // 若在渲染期间直接读取会导致首屏与客户端 hydration 结果不一致（数据只存在本地浏览器）。
+  // 初回マウント時に API からタスク一覧を取得する
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setTodos(loadTodos());
-    setLoaded(true);
+    fetchTodos()
+      .then((data) => setTodos(data))
+      .catch((err) => setError(err.message))
+      .finally(() => setLoaded(true));
   }, []);
 
-  // 数据变化时写回 localStorage（等首次加载完成后再写，避免覆盖）
-  useEffect(() => {
-    if (loaded) {
-      saveTodos(todos);
+  async function handleAdd(input: NewTodoInput) {
+    try {
+      const todo = await createTodo(input);
+      setTodos((prev) => [todo, ...prev]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "追加に失敗しました");
     }
-  }, [todos, loaded]);
-
-  function handleAdd(todo: Todo) {
-    setTodos((prev) => [todo, ...prev]);
   }
 
-  function handleToggle(id: string) {
-    setTodos((prev) =>
-      prev.map((todo) => (todo.id === id ? { ...todo, completed: !todo.completed } : todo)),
-    );
+  async function handleToggle(id: string) {
+    const target = todos.find((todo) => todo.id === id);
+    if (!target) return;
+    try {
+      const updated = await patchTodo(id, { completed: !target.completed });
+      setTodos((prev) => prev.map((todo) => (todo.id === id ? updated : todo)));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "更新に失敗しました");
+    }
   }
 
-  function handleDelete(id: string) {
-    setTodos((prev) => prev.filter((todo) => todo.id !== id));
+  async function handleDelete(id: string) {
+    try {
+      await deleteTodoRequest(id);
+      setTodos((prev) => prev.filter((todo) => todo.id !== id));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "削除に失敗しました");
+    }
   }
 
-  function handleEdit(id: string, newTitle: string) {
-    setTodos((prev) => prev.map((todo) => (todo.id === id ? { ...todo, title: newTitle } : todo)));
+  async function handleEdit(id: string, newTitle: string) {
+    try {
+      const updated = await patchTodo(id, { title: newTitle });
+      setTodos((prev) => prev.map((todo) => (todo.id === id ? updated : todo)));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "更新に失敗しました");
+    }
   }
 
   const visibleTodos = useMemo(
@@ -66,7 +79,11 @@ export default function Home() {
           <h1 className="text-3xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50">やることリスト</h1>
         </div>
         <p className="text-sm text-zinc-500 dark:text-zinc-400">
-          {todos.length === 0 ? "なにもないよ。追加してみる？👀" : `${completedCount} / ${todos.length} 件完了`}
+          {!loaded
+            ? "読み込み中..."
+            : todos.length === 0
+              ? "なにもないよ。追加してみる？👀"
+              : `${completedCount} / ${todos.length} 件完了`}
         </p>
         {todos.length > 0 && (
           <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
@@ -76,7 +93,11 @@ export default function Home() {
             />
           </div>
         )}
-        <p className="text-sm text-zinc-500 dark:text-zinc-400">さて、今日は何しよっかな🤔</p>
+        {error && (
+          <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600 dark:bg-red-950/40 dark:text-red-400">
+            {error}
+          </p>
+        )}
       </header>
 
       <TodoForm onAdd={handleAdd} />
